@@ -3,27 +3,50 @@
 @section('title', 'Make a gift exchange')
 
 @section('content')
+@php($mode = request()->query('mode', $errors->has('creator_code') ? 'creator' : 'create'))
 <section class="hero-grid">
     <div class="hero-copy">
         <p class="eyebrow"><span class="eyebrow-dot"></span> The easy, lovely way to swap gifts</p>
         <h1>Give a little<br><em>joy.</em></h1>
         <p class="hero-intro">Bring your favorite people together for a gift exchange. We’ll do the name drawing, so you can enjoy the surprise.</p>
-        <div class="hero-stamp" aria-hidden="true"><span>✳</span><small>good things<br>are coming</small></div>
     </div>
 
     <div class="form-card">
+        <nav class="exchange-switch" aria-label="Exchange options">
+            <a href="{{ route('home', ['mode' => 'create']) }}" @if ($mode === 'create') aria-current="page" @endif>Create an exchange</a>
+            <a href="{{ route('home', ['mode' => 'join']) }}" @if ($mode === 'join') aria-current="page" @endif>Join Exchange</a>
+            <a href="{{ route('home', ['mode' => 'creator']) }}" @if ($mode === 'creator') aria-current="page" @endif>Creator access</a>
+        </nav>
+
+        @if ($mode === 'join')
+            <div class="card-heading"><h2>Open your draw</h2></div>
+            <form action="{{ route('exchange.recover') }}" method="POST" class="stack-form" data-draw-access>
+                @csrf
+                <label for="return_code">Private guest code</label>
+                <input id="return_code" name="return_code" type="password" minlength="16" maxlength="16" autocomplete="off" required autofocus>
+                @error('return_code') <p class="field-error" role="alert">{{ $message }}</p> @enderror
+                <button class="button button-primary" type="submit">Open my draw</button>
+                <p class="form-footnote">Use the private code you received when you joined. Your host can resend it.</p>
+            </form>
+        @elseif ($mode === 'creator')
+            <div class="card-heading"><h2>Creator access</h2></div>
+            <form action="{{ route('exchange.creator-access') }}" method="POST" class="stack-form">
+                @csrf
+                <label for="creator_code">Creator access code</label>
+                <input id="creator_code" name="creator_code" type="password" maxlength="10" autocomplete="off" required autofocus>
+                @error('creator_code') <p class="field-error" role="alert">{{ $message }}</p> @enderror
+                <button class="button button-primary" type="submit">Open creator page</button>
+                <p class="form-footnote">Use the private code you saved when you created the exchange.</p>
+            </form>
+        @else
         <div class="card-heading">
-            <div>
-                <p class="eyebrow">First, the details</p>
-                <h2>Start your exchange</h2>
-            </div>
-            <span class="step-chip">01 / 03</span>
+            <h2>Start your exchange</h2>
         </div>
 
         <form action="{{ route('exchange.create') }}" method="POST" class="stack-form">
             @csrf
             <label for="title">What are we celebrating?</label>
-            <input id="title" name="title" type="text" maxlength="80" placeholder="The Lopez family gift swap" value="{{ old('title') }}" required autofocus>
+            <input id="title" name="title" type="text" maxlength="80" placeholder="The Lopez family gift swap" value="{{ old('title') }}" required>
             @error('title') <p class="field-error">{{ $message }}</p> @enderror
 
             <div class="form-row">
@@ -59,8 +82,9 @@
             </fieldset>
 
             <button class="button button-primary" type="submit">Create my exchange <span aria-hidden="true">↗</span></button>
-            <p class="form-footnote">No sign-up. Your private creator code is shown once—save it somewhere safe.</p>
+            <p class="form-footnote">Save your private creator code to reopen your dashboard later.</p>
         </form>
+        @endif
     </div>
 </section>
 
