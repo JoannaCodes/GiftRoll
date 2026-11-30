@@ -9,20 +9,48 @@
     <h1 class="page-title">{{ $exchange->title }}</h1>
     <div class="manager-status"><span class="status-dot status-{{ $exchange->status }}"></span>{{ $exchange->status === 'open' ? 'Taking names' : 'Names have been drawn' }}<span class="status-count">{{ $participants->count() }} joined</span></div>
 
-    <div class="detail-card">
-        <div class="detail-topline"><span>01</span><h2>Invite link</h2></div>
-        <p>Share this link so everyone can add their name.</p>
-        <div class="copy-row"><input id="manager-invite-link" value="{{ route('exchange.join', $token) }}" readonly aria-label="Invite link"><button class="button button-secondary" type="button" data-copy="manager-invite-link">Copy link</button></div>
-    </div>
+    @if ($exchange->status === 'open')
+        <div class="detail-card">
+            <h2>Sign-up link</h2>
+            <p>Share this link with the group so they can join.</p>
+            <div class="copy-row">
+                <input id="signup-link" aria-label="Sign-up link" readonly value="{{ route('exchange.join', $token) }}">
+                <button class="button button-secondary" type="button" data-copy="signup-link">Copy link</button>
+            </div>
+        </div>
+    @endif
+
+        <div class="detail-card creator-card">
+            <div class="detail-topline"><span aria-hidden="true">✦</span><h2>Your private creator code</h2></div>
+            @if ($creatorCode)
+            <p>Save this code. Enter it from the GiftRoll homepage whenever you need to return here.</p>
+            <div class="code-row"><code>{{ $creatorCode }}</code><button class="button button-secondary" type="button" data-copy-text="{{ $creatorCode }}">Copy code</button></div>
+            @else
+                <p>This exchange used a one-time display. Create a replacement if you need a code to sign in again. Any previous creator code will expire.</p>
+                <form class="code-row" method="POST" action="{{ route('exchange.creator-code.replace', $token) }}">
+                    @csrf
+                    <button class="button button-secondary" type="submit">Replace creator code</button>
+                </form>
+            @endif
+        </div>
 
     <div class="detail-card">
-        <div class="detail-topline"><span>02</span><h2>Your people <span class="count-pill">{{ $participants->count() }}</span></h2></div>
+        <h2>Guests</h2>
+        @if ($participants->isNotEmpty())<p>Send each code privately to the guest it belongs to.</p>@endif
         @if ($participants->isEmpty())
             <p>No one has joined yet. Share the invite to get things rolling.</p>
         @else
             <ul class="participant-list">
                 @foreach ($participants as $participant)
-                    <li><span class="participant-avatar">{{ mb_strtoupper(mb_substr($participant->name, 0, 1)) }}</span><span>{{ $participant->name }}</span><span class="joined-label">Joined</span></li>
+                    <li id="participant-{{ $participant->id }}">
+                        <span class="participant-avatar">{{ mb_strtoupper(mb_substr($participant->name, 0, 1)) }}</span>
+                        <span>{{ $participant->name }}</span>
+                        @if ($participant->personalCode)
+                            <button class="button button-secondary participant-actions" type="button"
+                                aria-label="Copy access code for {{ $participant->name }}"
+                                data-copy-text="{{ $participant->personalCode }}">Copy access code</button>
+                        @endif
+                    </li>
                 @endforeach
             </ul>
         @endif
@@ -30,7 +58,7 @@
 
     @if ($exchange->status === 'open')
         <div class="draw-panel">
-            <div><p class="eyebrow">Ready when you are</p><h2>Close the exchange & draw names</h2><p>Once you draw, no one else can join. Each person gets one private match.</p></div>
+            <div><p class="eyebrow">Ready when you are</p><h2>Close the exchange & draw names</h2><p>Once you draw, no one else can join.</p></div>
             <form action="{{ route('exchange.draw', $token) }}" method="POST">
                 @csrf
                 <button class="button button-primary" type="submit" @disabled($participants->count() < 2)>Close & draw</button>
@@ -38,7 +66,10 @@
         </div>
         @if ($participants->count() < 2)<p class="form-footnote centered">At least two people must join before you can draw.</p>@endif
     @else
-        <div class="draw-panel draw-complete"><div><p class="eyebrow">The draw is complete</p><h2>Let the surprises begin.</h2><p>Everyone can open their private reveal link to see who they’re gifting. You won’t see anyone else’s match here.</p></div><span class="draw-sparkle" aria-hidden="true">✳</span></div>
+        <div id="draw-result" @class(['draw-panel', 'draw-complete', 'draw-celebration' => session('giftroll_draw_completed') === $exchange->id])>
+            <div><h2>The draw is complete</h2><p>Guests can use their private code or QR to reveal their match.</p></div>
+            <span class="draw-sparkle" aria-hidden="true">✳</span>
+        </div>
     @endif
     @error('exchange') <p class="field-error centered">{{ $message }}</p> @enderror
 </section>
