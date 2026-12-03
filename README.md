@@ -29,4 +29,25 @@ Set the database connection values in `.env` before running migrations. Never co
 
 ## Deployment
 
-Push the repository to GitHub, then configure the PHP host to deploy the Laravel application with its document root set to `public/`. Configure the host's environment variables for the app key, URL, and Supabase Postgres connection. Build Vite assets with `npm run build` during deployment. A provider-specific GitHub Actions deployment workflow can be added after the PHP host is chosen.
+### Render Free with Supabase Postgres
+
+Create a Render **Web Service** from the GitHub repository. Choose the **Docker** runtime and **Free** instance type, and set the health check path to `/up`. The Dockerfile builds the Vite assets and serves Laravel from `public/` on port `10000`.
+
+Set these variables in the Render service before deploying:
+
+| Variable | Value |
+| --- | --- |
+| `APP_ENV` | `production` |
+| `APP_DEBUG` | `false` |
+| `APP_URL` | The HTTPS URL shown for the Render service |
+| `APP_KEY` | For a new database, generate once with `php artisan key:generate --show`. For existing exchange data, keep the key that encrypted it. |
+| `DB_CONNECTION` | `pgsql` |
+| `DB_URL` | The Supabase **Session pooler** connection URL, with the URL-encoded database password and `sslmode=require` |
+| `SESSION_DRIVER` | `database` |
+| `SESSION_SECURE_COOKIE` | `true` |
+| `CACHE_STORE` | `database` |
+| `LOG_CHANNEL` | `stderr` |
+
+Use a fresh Supabase database for a first public deployment. If reusing a database with exchange data, check pending migrations first. The December 3 draw-access migration requires empty exchange tables and will stop startup if it is pending and those tables contain rows. Keep `APP_KEY` and `DB_URL` in Render's environment settings. GiftRoll uses Postgres directly, so a dedicated Supabase project for GiftRoll can have its Data API disabled.
+
+After deploying, check `/up`, then create a sample exchange and test joining, drawing, and revealing from separate browser sessions. Render Free sleeps after 15 minutes of inactivity, and Supabase Free can pause after a week of low database activity.
