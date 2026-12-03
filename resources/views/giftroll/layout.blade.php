@@ -22,7 +22,11 @@
         </main>
 
         <footer class="site-footer">
-            <span>Made for the people you love.</span>
+            <span>
+                <a class="underline" href="https://github.com/JoannaCodes">@JoannaCodes</a>
+                · <a class="underline" href="https://github.com/JoannaCodes/GiftRoll/releases">Releases</a>
+                · <a class="underline" href="https://github.com/JoannaCodes/GiftRoll/tags">Version tags</a>
+            </span>
             <span>Free to use · No accounts</span>
         </footer>
     </div>

@@ -2,8 +2,6 @@
 
 GiftRoll is a free, accountless gift exchange website. Hosts create an exchange, share an invite link, and use a private creator code to manage the exchange and close sign-ups. Participants use the same invite link to sign up and later reveal their recipient with a personal draw code, without creating accounts.
 
-Maintained by [JoannaCodes](https://github.com/JoannaCodes). See [Releases](https://github.com/JoannaCodes/GiftRoll/releases) and [version tags](https://github.com/JoannaCodes/GiftRoll/tags) for the project history.
-
 ## Technology stack
 
 - **Laravel 12 / PHP 8.2+** for pages, exchange logic, and protected creator actions.
