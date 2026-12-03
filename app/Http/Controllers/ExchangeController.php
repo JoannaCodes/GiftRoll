@@ -30,7 +30,6 @@ class ExchangeController extends Controller
 
         $inviteToken = Str::random(48);
         $creatorCode = Str::upper(Str::random(10));
-        $drawExchangeCode = Str::upper(Str::random(10));
         $exchangeId = (string) Str::uuid();
 
         DB::table('exchanges')->insert([
@@ -44,8 +43,6 @@ class ExchangeController extends Controller
             'creator_code_hash' => Hash::make($creatorCode),
             'creator_access_code_hash' => hash('sha256', $creatorCode),
             'encrypted_creator_code' => Crypt::encryptString($creatorCode),
-            'draw_exchange_code_hash' => hash('sha256', $drawExchangeCode),
-            'encrypted_draw_exchange_code' => Crypt::encryptString($drawExchangeCode),
             'encrypted_invite_token' => Crypt::encryptString($inviteToken),
             'created_at' => now(),
             'updated_at' => now(),
@@ -54,23 +51,6 @@ class ExchangeController extends Controller
         $request->session()->put('giftroll_creator_'.$exchangeId, true);
 
         return redirect()->route('exchange.manage', $inviteToken);
-    }
-
-    public function accessExchange(Request $request): RedirectResponse
-    {
-        $data = $request->validate([
-            'shared_code' => ['required', 'string', 'size:10', 'alpha_num:ascii'],
-        ]);
-
-        $exchange = DB::table('exchanges')
-            ->where('shared_code_hash', hash('sha256', Str::upper($data['shared_code'])))
-            ->first();
-
-        if (! $exchange || ! $exchange->encrypted_invite_token) {
-            return back()->withErrors(['shared_code' => 'That exchange code doesn’t match.']);
-        }
-
-        return redirect()->route('exchange.join', Crypt::decryptString($exchange->encrypted_invite_token));
     }
 
     public function accessCreator(Request $request): RedirectResponse
@@ -92,151 +72,130 @@ class ExchangeController extends Controller
         return redirect()->route('exchange.manage', Crypt::decryptString($exchange->encrypted_invite_token));
     }
 
-    public function joinPage(Request $request, string $token): View
+    public function joinPage(Request $request, string $token): Response
     {
         $exchange = $this->findExchange($token);
-
-        if ($exchange->status !== 'open') {
-            return view('giftroll.join-closed', compact('exchange'));
+        $codes = $request->session()->get('giftroll_joined_'.$exchange->id);
+        if ($codes) {
+            return response()->view('giftroll.joined', compact('exchange', 'token', 'codes'))
+                ->header('Cache-Control', 'private, no-store');
         }
 
-        $participants = DB::table('exchange_participants')
-            ->where('exchange_id', $exchange->id)
-            ->orderBy('created_at')
-            ->pluck('name');
+        if ($exchange->status === 'open') {
+            $participants = DB::table('exchange_participants')->where('exchange_id', $exchange->id)
+                ->orderBy('created_at')->pluck('name');
 
-        return view('giftroll.join', [
-            'exchange' => $exchange,
-            'token' => $token,
-            'participants' => $participants,
-            'participantNames' => json_encode($participants, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT),
-        ]);
-    }
-
-    public function join(Request $request, string $token): View|RedirectResponse
-    {
-        $exchange = $this->findExchange($token);
-
-        if ($exchange->status !== 'open') {
-            return view('giftroll.join-closed', ['exchange' => $exchange]);
+            return response()->view('giftroll.join', compact('exchange', 'token', 'participants'))
+                ->header('Cache-Control', 'private, no-store');
         }
 
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:60'],
-            'wishes' => ['nullable', 'array', 'list', 'max:3'],
-            'wishes.*' => ['nullable', 'string', 'max:120'],
-        ]);
-        $name = trim($data['name']);
-        $wishes = array_values(array_filter(array_map(
-            fn ($wish) => trim($wish ?? ''),
-            $data['wishes'] ?? [],
-        ), fn ($wish) => $wish !== ''));
-        $participantId = (string) Str::uuid();
-        DB::transaction(function () use ($exchange, $participantId, $name, $wishes): void {
-            $lockedExchange = DB::table('exchanges')->where('id', $exchange->id)->lockForUpdate()->firstOrFail();
-
-            if ($lockedExchange->status !== 'open') {
-                throw ValidationException::withMessages(['exchange' => 'This exchange has already closed.']);
-            }
-
-            $duplicate = DB::table('exchange_participants')
-                ->where('exchange_id', $exchange->id)
-                ->whereRaw('LOWER(name) = ?', [Str::lower($name)])
-                ->exists();
-
-            if ($duplicate) {
-                throw ValidationException::withMessages([
-                    'name' => 'That name has already joined. Add a last initial so everyone can tell you apart.',
-                ]);
-            }
-
-            $shortCode = $lockedExchange->draw_exchange_code_hash !== null;
-
-            do {
-                $code = Str::upper(Str::random($shortCode ? 6 : 16));
-                $codeHash = $shortCode
-                    ? $this->shortCodeHash($exchange->id, $code)
-                    : hash('sha256', $code);
-            } while (DB::table('exchange_participants')->where('return_code_hash', $codeHash)->exists());
-
-            DB::table('exchange_participants')->insert([
-                'id' => $participantId,
-                'exchange_id' => $exchange->id,
-                'name' => $name,
-                'wishes' => json_encode($wishes, JSON_THROW_ON_ERROR),
-                'return_code_hash' => $codeHash,
-                'encrypted_return_code' => Crypt::encryptString($code),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-        });
-
-        $request->session()->put('giftroll_private_draw_'.$participantId, true);
-
-        return redirect()->route('exchange.my-draw', $participantId);
-    }
-    public function recover(Request $request): RedirectResponse
-    {
-        $data = $request->validate([
-            'return_code' => ['required', 'string', 'regex:/^(?:[A-Z0-9]{4}|[A-Z0-9]{6}|[A-Z0-9]{16})$/iD'],
-            'draw_exchange_code' => ['nullable', 'string', 'size:10', 'alpha_num:ascii'],
-        ]);
-
-        $code = Str::upper($data['return_code']);
         $participant = null;
+        $recipient = null;
+        if (! $request->session()->get('errors')?->has('return_code')) {
+            $participant = DB::table('exchange_participants')->where('exchange_id', $exchange->id)
+                ->where('id', $request->session()->get('giftroll_guest_'.$exchange->id))->first();
 
-        if (strlen($code) !== 16) {
-            $exchangeCode = Str::upper($data['draw_exchange_code'] ?? '');
-            $exchangeId = DB::table('exchanges')
-                ->where('draw_exchange_code_hash', hash('sha256', $exchangeCode))
-                ->value('id');
-
-            if ($exchangeId) {
-                $participant = DB::table('exchange_participants')
-                    ->where('exchange_id', $exchangeId)
-                    ->where('return_code_hash', $this->shortCodeHash($exchangeId, $code))
-                    ->first();
+            if ($participant?->recipient_id) {
+                $recipient = DB::table('exchange_participants')->where('exchange_id', $exchange->id)
+                    ->where('id', $participant->recipient_id)->firstOrFail();
             }
-        } else {
-            $codeHash = hash('sha256', $code);
-            $participant = DB::table('exchange_participants')
-                ->where('return_code_hash', $codeHash)
-                ->orWhere('legacy_return_code_hash', $codeHash)
-                ->orWhere('reveal_token_hash', $codeHash)
-                ->first();
         }
 
-        if (! $participant) {
-            return back()->withErrors(['return_code' => 'That private code doesn’t match. Check the code you saved when you joined.']);
-        }
-
-        $request->session()->put('giftroll_private_draw_'.$participant->id, true);
-
-        return redirect()->route('exchange.my-draw', $participant->id);
-    }
-
-    public function myDraw(Request $request, string $id): Response
-    {
-        abort_unless($request->session()->get('giftroll_private_draw_'.$id) === true, 404);
-
-        $participant = DB::table('exchange_participants')->where('id', $id)->firstOrFail();
-        $exchange = DB::table('exchanges')->where('id', $participant->exchange_id)->firstOrFail();
-
-        $ready = $exchange->status === 'drawn' && $participant->recipient_id !== null;
-        $recipient = $ready && $request->boolean('reveal')
-            ? DB::table('exchange_participants')->where('exchange_id', $exchange->id)->where('id', $participant->recipient_id)->firstOrFail()
-            : null;
-        $personalCode = $participant->encrypted_return_code
-            ? Crypt::decryptString($participant->encrypted_return_code)
-            : null;
         $wishes = json_decode($recipient->wishes ?? '[]', true, flags: JSON_THROW_ON_ERROR);
 
-        $drawExchangeCode = $personalCode && strlen($personalCode) !== 16
-            ? Crypt::decryptString($exchange->encrypted_draw_exchange_code)
+        return response()->view('giftroll.reveal', compact('exchange', 'token', 'participant', 'recipient', 'wishes'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function join(Request $request, string $token): RedirectResponse
+    {
+        $exchange = $this->findExchange($token);
+        $data = $request->validate([
+            'guests' => ['required', 'array', 'list', 'min:1', 'max:20'],
+            'guests.*' => ['required', 'array:name,wishes'],
+            'guests.*.name' => ['required', 'string', 'max:60'],
+            'guests.*.wishes' => ['nullable', 'array', 'list', 'max:3'],
+            'guests.*.wishes.*' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $codes = DB::transaction(function () use ($exchange, $data): array {
+            $lockedExchange = DB::table('exchanges')->where('id', $exchange->id)->lockForUpdate()->first();
+            if ($lockedExchange?->status !== 'open') {
+                throw ValidationException::withMessages(['exchange' => 'Sign-ups have closed. Enter your personal draw code to continue.']);
+            }
+
+            $names = DB::table('exchange_participants')->where('exchange_id', $exchange->id)
+                ->pluck('name')->map(fn (string $name) => Str::lower($name))->flip()->all();
+            $codes = [];
+            foreach ($data['guests'] as $index => $guest) {
+                $name = trim($guest['name']);
+                $normalized = Str::lower($name);
+                if ($name === '' || isset($names[$normalized])) {
+                    throw ValidationException::withMessages([
+                        "guests.$index.name" => 'Enter a distinct name. Add a last initial if someone already joined with that name.',
+                    ]);
+                }
+                $names[$normalized] = true;
+                $wishes = array_values(array_filter(array_map(
+                    fn ($wish) => trim($wish ?? ''), $guest['wishes'] ?? [],
+                ), fn ($wish) => $wish !== ''));
+
+                do {
+                    $code = Str::upper(Str::random(8));
+                    $hash = $this->shortCodeHash($exchange->id, $code);
+                } while (DB::table('exchange_participants')->where('return_code_hash', $hash)->exists());
+
+                DB::table('exchange_participants')->insert([
+                    'id' => (string) Str::uuid(),
+                    'exchange_id' => $exchange->id,
+                    'name' => $name,
+                    'wishes' => json_encode($wishes, JSON_THROW_ON_ERROR),
+                    'return_code_hash' => $hash,
+                    'encrypted_return_code' => Crypt::encryptString($code),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                $codes[] = ['name' => $name, 'code' => $code];
+            }
+
+            return $codes;
+        });
+
+        return redirect()->route('exchange.join', $token)->with('giftroll_joined_'.$exchange->id, $codes);
+    }
+
+    public function redeem(Request $request, string $token): RedirectResponse
+    {
+        $exchange = $this->findExchange($token);
+        $data = $request->validate([
+            'return_code' => ['required', 'string', 'size:8', 'alpha_num:ascii'],
+        ]);
+
+        $participantId = $exchange->status === 'drawn'
+            ? DB::table('exchange_participants')->where('exchange_id', $exchange->id)
+                ->where('return_code_hash', $this->shortCodeHash($exchange->id, Str::upper(trim($data['return_code']))))
+                ->whereNotNull('recipient_id')->value('id')
             : null;
 
-        return response()->view('giftroll.reveal', compact('exchange', 'participant', 'ready', 'recipient', 'personalCode', 'drawExchangeCode', 'wishes'))
-            ->header('Cache-Control', 'private, no-store');
+        if ($participantId === null) {
+            return redirect()->route('exchange.join', $token)->withErrors([
+                'return_code' => $exchange->status === 'drawn'
+                    ? 'That code doesn’t match this exchange. Check it or ask your host to resend it.'
+                    : 'The draw hasn’t opened yet.',
+            ]);
+        }
+
+        $request->session()->put('giftroll_guest_'.$exchange->id, $participantId);
+
+        return redirect()->route('exchange.join', $token);
+    }
+
+    public function forgetGuest(Request $request, string $token): RedirectResponse
+    {
+        $exchange = $this->findExchange($token);
+        $request->session()->forget('giftroll_guest_'.$exchange->id);
+
+        return redirect()->route('exchange.join', $token);
     }
 
     public function managePage(Request $request, string $token): View|Response
@@ -281,7 +240,10 @@ class ExchangeController extends Controller
         DB::transaction(function () use ($exchange): void {
             $lockedExchange = DB::table('exchanges')->where('id', $exchange->id)->lockForUpdate()->first();
 
-            if ($lockedExchange->status !== 'open') {
+            if ($lockedExchange?->status === 'drawn') {
+                return;
+            }
+            if ($lockedExchange?->status !== 'open') {
                 throw ValidationException::withMessages(['exchange' => 'This exchange has already been closed.']);
             }
 
@@ -330,19 +292,6 @@ class ExchangeController extends Controller
             ->with('giftroll_draw_completed', $exchange->id);
     }
 
-    public function reveal(Request $request, string $token, string $revealToken): RedirectResponse
-    {
-        $exchange = $this->findExchange($token);
-        $participant = DB::table('exchange_participants')
-            ->where('exchange_id', $exchange->id)
-            ->where('reveal_token_hash', hash('sha256', $revealToken))
-            ->firstOrFail();
-
-        $request->session()->put('giftroll_private_draw_'.$participant->id, true);
-
-        return redirect()->route('exchange.my-draw', $participant->id);
-    }
-
     private function findExchange(string $token): object
     {
         return DB::table('exchanges')
@@ -372,11 +321,7 @@ class ExchangeController extends Controller
             ? Crypt::decryptString($exchange->encrypted_creator_code)
             : null;
 
-        $drawExchangeCode = $exchange->encrypted_draw_exchange_code
-            ? Crypt::decryptString($exchange->encrypted_draw_exchange_code)
-            : null;
-
-        return response()->view('giftroll.manage', compact('exchange', 'participants', 'token', 'creatorCode', 'drawExchangeCode'))
+        return response()->view('giftroll.manage', compact('exchange', 'participants', 'token', 'creatorCode'))
             ->header('Cache-Control', 'private, no-store');
     }
 

@@ -1,6 +1,6 @@
 # GiftRoll
 
-GiftRoll is a free, accountless gift exchange website. Hosts create an exchange, share an invite link, and use a private creator code to manage the exchange and close sign-ups. Participants use their invite and private reveal links without creating accounts.
+GiftRoll is a free, accountless gift exchange website. Hosts create an exchange, share an invite link, and use a private creator code to manage the exchange and close sign-ups. Participants use the same invite link to sign up and later reveal their recipient with a personal draw code, without creating accounts.
 
 ## Technology stack
 
@@ -10,7 +10,7 @@ GiftRoll is a free, accountless gift exchange website. Hosts create an exchange,
 - **GitHub** for source control and collaboration.
 - **A PHP-capable host** for the live website. GitHub Pages cannot execute Laravel/PHP, so it is not the web host for this stack.
 
-The site does not require accounts for hosts or participants. The creator access code is an exchange-specific secret, and each participant receives a private reveal link. Codes and reveal tokens must be generated securely and stored as hashes.
+The site does not require accounts for hosts or participants. The creator access code is an exchange-specific secret, and each participant receives a private draw code. GiftRoll looks up codes using hashes and keeps an encrypted copy for the host to resend privately.
 
 ## Local setup
 

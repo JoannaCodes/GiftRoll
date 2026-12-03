@@ -14,24 +14,10 @@
     <div class="form-card">
         <nav class="exchange-switch" aria-label="Exchange options">
             <a href="{{ route('home', ['mode' => 'create']) }}" @if ($mode === 'create') aria-current="page" @endif>Create an exchange</a>
-            <a href="{{ route('home', ['mode' => 'join']) }}" @if ($mode === 'join') aria-current="page" @endif>Join Exchange</a>
             <a href="{{ route('home', ['mode' => 'creator']) }}" @if ($mode === 'creator') aria-current="page" @endif>Creator access</a>
         </nav>
 
-        @if ($mode === 'join')
-            <div class="card-heading"><h2>Open your draw</h2></div>
-            <form action="{{ route('exchange.recover') }}" method="POST" class="stack-form" data-draw-access>
-                @csrf
-                <label for="return_code">Private guest code</label>
-                <input id="return_code" name="return_code" type="password" minlength="4" maxlength="16" pattern="[A-Za-z0-9]{4}|[A-Za-z0-9]{6}|[A-Za-z0-9]{16}" autocomplete="off" required autofocus>
-                @error('return_code') <p class="field-error" role="alert">{{ $message }}</p> @enderror
-                <label for="draw_exchange_code">Draw exchange code (for short guest codes)</label>
-                <input id="draw_exchange_code" name="draw_exchange_code" type="password" minlength="10" maxlength="10" pattern="[A-Za-z0-9]{10}" autocomplete="off">
-                @error('draw_exchange_code') <p class="field-error" role="alert">{{ $message }}</p> @enderror
-                <button class="button button-primary" type="submit">Open my draw</button>
-                <p class="form-footnote">Your host can resend your codes.</p>
-            </form>
-        @elseif ($mode === 'creator')
+        @if ($mode === 'creator')
             <div class="card-heading"><h2>Creator access</h2></div>
             <form action="{{ route('exchange.creator-access') }}" method="POST" class="stack-form">
                 @csrf

@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -11,137 +11,102 @@ class ExchangeFlowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_private_guest_codes_open_only_their_own_draw(): void
+    public function test_shared_link_accepts_a_batch_and_reveals_each_guests_saved_assignment(): void
     {
-        $this->withoutVite();
+        [$manageUrl, $joinUrl, $creatorCode] = $this->createExchange();
 
-        $created = $this->post(route('exchange.create'), [
-            'title' => 'Family gift swap',
-            'theme' => 'evergreen',
-        ])->assertRedirect();
+        $this->get($joinUrl)->assertSee('Add another person');
+        $this->from($joinUrl)->post($joinUrl, ['guests' => [
+            ['name' => 'Ana', 'wishes' => ['A board game']],
+            ['name' => 'Ben', 'wishes' => ['A book']],
+        ]])->assertRedirect($joinUrl);
 
-        $managerUrl = $created->headers->get('Location');
-        $manager = $this->get($managerUrl)->assertOk()->assertSee('Sign-up link')->assertDontSee('Copy draw link');
-        $token = $manager->viewData('token');
-        $creatorCode = $manager->viewData('creatorCode');
-        $drawExchangeCode = $manager->viewData('drawExchangeCode');
-        $joinUrl = route('exchange.join', $token);
-        $legacyCode = 'OLDSIGNUP1';
+        $confirmation = $this->get($joinUrl)->assertSee('Guests added')->assertSee('Ana')->assertSee('Ben');
+        $this->assertStringContainsString('no-store', $confirmation->headers->get('Cache-Control'));
+        $codes = array_column($confirmation->viewData('codes'), 'code', 'name');
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{8}$/', $codes['Ana']);
+        $this->assertNotSame($codes['Ana'], $codes['Ben']);
 
-        DB::table('exchanges')->update(['shared_code_hash' => hash('sha256', $legacyCode)]);
+        $this->post($joinUrl.'/draw', ['return_code' => $codes['Ana']])->assertSessionHasErrors('return_code');
+        $this->post($manageUrl.'/draw')->assertRedirect();
+        $this->post($manageUrl.'/draw')->assertRedirect();
 
-        $this->flushSession();
-        $this->post(route('exchange.access'), ['shared_code' => strtolower($legacyCode)])->assertRedirect($joinUrl);
-        $this->from($joinUrl)->post($joinUrl, ['name' => 'Ari', 'wishes' => ['A', 'B', 'C', 'D']])
-            ->assertSessionHasErrors('wishes');
-        $this->from($joinUrl)->post($joinUrl, ['name' => 'Ari', 'wishes' => [str_repeat('a', 121)]])
-            ->assertSessionHasErrors('wishes.0');
-        $ariUrl = $this->post($joinUrl, ['name' => 'Ari', 'wishes' => ['  A board game  ', ' ', '0']])
-            ->assertRedirect()->headers->get('Location');
-        $this->from($joinUrl)->post($joinUrl, ['name' => 'ari'])->assertSessionHasErrors('name');
-        $ari = $this->get($ariUrl)->assertOk()->assertSee('is still wrapped')->assertSee('data-personal-qr', false);
-        $ariCode = $ari->viewData('personalCode');
-        $this->assertMatchesRegularExpression('/^[A-Z0-9]{6}$/', $ariCode);
-        $ari->assertSee('#draw='.$ariCode.'-'.$drawExchangeCode)->assertDontSee('A board game');
+        $this->app['session']->flush();
+        $this->get($joinUrl)->assertSee('Personal draw code')->assertDontSee('A book');
+        $this->post($joinUrl.'/draw', ['return_code' => ' '.strtolower($codes['Ana']).' '])->assertRedirect($joinUrl);
+        $result = $this->get($joinUrl)->assertSee('A book')->assertDontSee('A board game');
+        $this->assertStringContainsString('no-store', $result->headers->get('Cache-Control'));
+        $this->get($joinUrl)->assertSee('A book');
+        $this->delete($joinUrl.'/draw')->assertRedirect($joinUrl);
+        $this->get($joinUrl)->assertSee('Personal draw code')->assertDontSee('A book');
+        $this->post($joinUrl.'/draw', ['return_code' => '00000000'])->assertSessionHasErrors('return_code');
+        $this->get($joinUrl)->assertSee('Personal draw code')->assertDontSee('A book');
+        $this->post($joinUrl.'/draw', ['return_code' => $codes['Ben']])->assertRedirect($joinUrl);
+        $this->get($joinUrl)->assertSee('A board game')->assertDontSee('A book');
 
-        $this->flushSession();
-        $this->get($ariUrl)->assertNotFound();
-        $this->post(route('exchange.recover'), ['return_code' => $ariCode])->assertSessionHasErrors('return_code');
-        $this->post(route('exchange.recover'), ['return_code' => $ariCode, 'draw_exchange_code' => 'WRONGCODE1'])
-            ->assertSessionHasErrors('return_code');
-        $this->post(route('exchange.recover'), ['return_code' => strtolower($ariCode), 'draw_exchange_code' => strtolower($drawExchangeCode)])
-            ->assertRedirect($ariUrl);
-        $this->get($ariUrl)->assertSee('is still wrapped');
-        $this->flushSession();
+        $this->app['session']->flush();
+        $this->post($joinUrl.'/draw', ['return_code' => $codes['Ben']])->assertRedirect($joinUrl);
+        $this->get($joinUrl)->assertSee('A board game');
 
-        $beaUrl = $this->post($joinUrl, ['name' => 'Bea', 'wishes' => ['A cookbook']])
-            ->assertRedirect()->headers->get('Location');
-        $beaCode = $this->get($beaUrl)->viewData('personalCode');
-        $this->assertNotSame($ariCode, $beaCode);
-        $this->post(route('exchange.draw', $token))->assertForbidden();
-        $this->get($managerUrl)->assertDontSee($beaCode);
-
-        $this->post(route('exchange.creator-access'), ['creator_code' => strtolower($creatorCode)])->assertRedirect($managerUrl);
-        $this->get($managerUrl)->assertSee($ariCode)->assertSee($beaCode)->assertDontSee('A cookbook');
-        $this->post(route('exchange.draw', $token))->assertRedirect($managerUrl.'#draw-result');
-        $this->from($managerUrl)->post(route('exchange.draw', $token))->assertSessionHasErrors('exchange');
-        $this->get($managerUrl)->assertSee('The draw is complete')->assertSee($ariCode)
-            ->assertSee($creatorCode)->assertDontSee('Sign-up link')
-            ->assertSee('Copy draw link')
-            ->assertSee(route('home', ['mode' => 'join']).'#exchange='.$drawExchangeCode);
-
-        $this->flushSession();
-        $this->post(route('exchange.access'), ['shared_code' => $legacyCode])->assertRedirect($joinUrl);
-        $this->get($joinUrl)->assertSee('is closed');
-        $this->post($joinUrl, ['name' => 'Late guest'])->assertSee('is closed');
-        $this->post(route('exchange.result', $token), ['name' => 'Ari'])->assertMethodNotAllowed();
-        $this->withSession(['giftroll_participant_'.basename($ariUrl) => true])->get($ariUrl.'?reveal=1')->assertNotFound();
-        $this->from(route('home', ['mode' => 'join']))->post(route('exchange.recover'), ['return_code' => $creatorCode])
-            ->assertSessionHasErrors('return_code');
-        $this->post(route('exchange.recover'), ['return_code' => $ariCode, 'draw_exchange_code' => $drawExchangeCode])->assertRedirect($ariUrl);
-        $this->get($ariUrl)->assertSee('Reveal my match')->assertDontSee('A cookbook');
-        $this->get($beaUrl.'?reveal=1')->assertNotFound();
-        $this->get($ariUrl.'?reveal=1')->assertSee('Bea')->assertSee('A cookbook')->assertDontSee('A board game');
-        $this->get($ariUrl.'?reveal=1')->assertSee('A cookbook');
-
-        $this->flushSession();
-        $this->post(route('exchange.recover'), ['return_code' => $beaCode, 'draw_exchange_code' => $drawExchangeCode])->assertRedirect($beaUrl);
-        $this->get($beaUrl.'?reveal=1')->assertSee('Ari')->assertSee('A board game')->assertSee('<li>0</li>', false);
+        $this->app['session']->flush();
+        $this->post(route('exchange.creator-access'), ['creator_code' => $creatorCode])->assertRedirect($manageUrl);
+        $this->get($manageUrl)->assertSee($joinUrl)->assertSee($codes['Ana'])->assertSee($codes['Ben'])
+            ->assertDontSee('A board game')->assertDontSee('A book');
     }
 
-    public function test_only_an_authenticated_creator_can_replace_a_legacy_code(): void
+    public function test_invalid_batches_are_atomic_and_codes_are_scoped_to_their_exchange(): void
     {
-        $this->withoutVite();
+        [$manageUrl, $joinUrl] = $this->createExchange();
+        $this->post($joinUrl, ['guests' => [['name' => 'Ana']]])->assertRedirect($joinUrl);
+        $code = $this->get($joinUrl)->assertSee('You’re in!')->viewData('codes')[0]['code'];
 
-        $managerUrl = $this->post(route('exchange.create'), ['title' => 'Legacy swap', 'theme' => 'evergreen'])
-            ->assertRedirect()->headers->get('Location');
-        $manager = $this->get($managerUrl)->assertOk();
-        $oldCode = $manager->viewData('creatorCode');
-        $replaceUrl = route('exchange.creator-code.replace', $manager->viewData('token'));
+        $this->from($joinUrl)->post($joinUrl, ['guests' => [
+            ['name' => 'Ben'], ['name' => '  ana  '],
+        ]])->assertSessionHasErrors('guests.1.name');
+        $this->assertDatabaseCount('exchange_participants', 1);
+        $this->from($joinUrl)->post($joinUrl, ['guests' => [
+            ['name' => 'Ben'], ['name' => 'BEN'],
+        ]])->assertSessionHasErrors('guests.1.name');
+        $this->assertDatabaseCount('exchange_participants', 1);
+        $this->from($joinUrl)->post($joinUrl, ['guests' => [['name' => '   ']]])->assertSessionHasErrors('guests.0.name');
+        $this->post($manageUrl.'/draw')->assertSessionHasErrors('exchange');
 
-        DB::table('exchanges')->update(['encrypted_creator_code' => null]);
-        $this->flushSession();
-        $this->post($replaceUrl)->assertForbidden();
-        $this->post(route('exchange.creator-access'), ['creator_code' => $oldCode])->assertRedirect($managerUrl);
-        $this->get($managerUrl)->assertSee('Replace creator code');
-        $this->post($replaceUrl)->assertRedirect($managerUrl);
-        $newCode = $this->get($managerUrl)->viewData('creatorCode');
-        $this->assertNotSame($oldCode, $newCode);
-        $this->post($replaceUrl)->assertRedirect($managerUrl);
-        $this->get($managerUrl)->assertSee($newCode);
-
-        $this->flushSession();
-        $this->post(route('exchange.creator-access'), ['creator_code' => $oldCode])->assertSessionHasErrors('creator_code');
-        $this->post(route('exchange.creator-access'), ['creator_code' => $newCode])->assertRedirect($managerUrl);
-        $this->get($managerUrl)->assertSee($newCode);
+        [$otherManage, $otherJoin] = $this->createExchange();
+        $this->post($otherJoin, ['guests' => [['name' => 'Ari'], ['name' => 'Bea']]])->assertRedirect();
+        $this->post($otherManage.'/draw')->assertRedirect();
+        $this->post($otherJoin.'/draw', ['return_code' => $code])->assertSessionHasErrors('return_code');
+        $this->from($otherJoin)->post($otherJoin, ['guests' => [['name' => 'Late guest']]])->assertSessionHasErrors('exchange');
+        $this->assertDatabaseCount('exchange_participants', 3);
     }
 
-    public function test_migration_backfills_a_resendable_code_and_preserves_the_old_code_and_assignment(): void
+    public function test_database_rejects_a_recipient_from_another_exchange(): void
     {
-        $migration = require database_path('migrations/2026_11_30_000001_add_private_draw_access.php');
-        $migration->down();
+        [, $firstJoin] = $this->createExchange();
+        $this->post($firstJoin, ['guests' => [['name' => 'Ana']]]);
+        [, $secondJoin] = $this->createExchange();
+        $this->post($secondJoin, ['guests' => [['name' => 'Ben']]]);
 
-        DB::table('exchanges')->insert([
-            'id' => 'legacy-exchange',
-            'title' => 'Legacy exchange',
-            'status' => 'drawn',
-            'invite_token_hash' => hash('sha256', 'legacy-invite'),
-            'creator_code_hash' => 'legacy-creator',
-        ]);
-        $oldCode = 'OLDGUESTCODE1234';
-        DB::table('exchange_participants')->insert([
-            ['id' => 'first', 'exchange_id' => 'legacy-exchange', 'name' => 'First', 'recipient_id' => 'second', 'return_code_hash' => hash('sha256', $oldCode)],
-            ['id' => 'second', 'exchange_id' => 'legacy-exchange', 'name' => 'Second', 'recipient_id' => 'first', 'return_code_hash' => null],
-        ]);
+        $this->expectException(QueryException::class);
+        DB::table('exchange_participants')->where('name', 'Ana')
+            ->update(['recipient_id' => DB::table('exchange_participants')->where('name', 'Ben')->value('id')]);
+    }
 
-        $migration->up();
+    public function test_database_rejects_assigning_a_recipient_twice(): void
+    {
+        [, $joinUrl] = $this->createExchange();
+        $this->post($joinUrl, ['guests' => [['name' => 'Ana'], ['name' => 'Ben'], ['name' => 'Chris']]]);
+        $recipient = DB::table('exchange_participants')->where('name', 'Chris')->value('id');
+        DB::table('exchange_participants')->where('name', 'Ana')->update(['recipient_id' => $recipient]);
 
-        $first = DB::table('exchange_participants')->where('id', 'first')->first();
-        $newCode = Crypt::decryptString($first->encrypted_return_code);
-        $this->assertNotSame($oldCode, $newCode);
-        $this->assertSame('second', $first->recipient_id);
-        $this->post(route('exchange.recover'), ['return_code' => $oldCode])->assertRedirect(route('exchange.my-draw', 'first'));
-        $this->flushSession();
-        $this->post(route('exchange.recover'), ['return_code' => $newCode])->assertRedirect(route('exchange.my-draw', 'first'));
+        $this->expectException(QueryException::class);
+        DB::table('exchange_participants')->where('name', 'Ben')->update(['recipient_id' => $recipient]);
+    }
+
+    private function createExchange(): array
+    {
+        $manageUrl = $this->post(route('exchange.create'), ['title' => 'Gift swap', 'theme' => 'evergreen'])
+            ->assertRedirect()->headers->get('Location');
+
+        return [$manageUrl, str_replace('/manage/', '/join/', $manageUrl), $this->get($manageUrl)->viewData('creatorCode')];
     }
 }
