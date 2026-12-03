@@ -11,6 +11,43 @@ class ExchangeFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_reveal_styles_are_saved_and_verified_per_guest_session(): void
+    {
+        $this->post(route('exchange.create'), ['title' => 'Bad style', 'theme' => 'evergreen', 'reveal_style' => 'unknown'])
+            ->assertSessionHasErrors('reveal_style');
+        $this->get(route('home'))->assertSee('Preview reveal')->assertSee('Swipe to reveal');
+
+        foreach (['envelope', 'gift-flip', 'slot-machine', 'scratch-off'] as $style) {
+            [, $joinUrl] = $this->createExchange(['title' => $style, 'reveal_style' => $style]);
+            $this->assertDatabaseHas('exchanges', ['title' => $style, 'reveal_style' => $style]);
+        }
+
+        [$manageUrl, $joinUrl] = $this->createExchange();
+        $this->assertDatabaseHas('exchanges', ['title' => 'Gift swap', 'reveal_style' => 'envelope']);
+        $this->post($joinUrl, ['guests' => [['name' => 'Ana'], ['name' => 'Ben']]])->assertRedirect($joinUrl);
+        $confirmation = $this->get($joinUrl);
+        $codes = array_column($confirmation->viewData('codes'), 'code', 'name');
+        $this->post($manageUrl.'/draw')->assertRedirect();
+
+        $guests = DB::table('exchange_participants')->pluck('id', 'name');
+        $this->postJson($joinUrl.'/reveal-seen', ['participant' => $guests['Ana']])->assertNotFound();
+        $this->post($joinUrl.'/draw', ['return_code' => $codes['Ana']])->assertRedirect($joinUrl);
+        $this->get($joinUrl)->assertSee('data-reveal-seen="false"', false)->assertSee('data-style="envelope"', false);
+        $this->postJson($joinUrl.'/reveal-seen', ['participant' => $guests['Ben']])->assertNotFound();
+        $this->postJson($joinUrl.'/reveal-seen', ['participant' => $guests['Ana']])->assertNoContent();
+        $this->postJson($joinUrl.'/reveal-seen', ['participant' => $guests['Ana']])->assertNoContent();
+        $this->get($joinUrl)->assertSee('data-reveal-seen="true"', false);
+
+        $this->post($joinUrl.'/draw', ['return_code' => $codes['Ben']])->assertRedirect($joinUrl);
+        $this->get($joinUrl)->assertSee('data-reveal-seen="false"', false);
+        $this->postJson($joinUrl.'/reveal-seen', ['participant' => $guests['Ana']])->assertNotFound();
+        $this->post($joinUrl.'/draw', ['return_code' => $codes['Ana']])->assertRedirect($joinUrl);
+        $this->get($joinUrl)->assertSee('data-reveal-seen="true"', false);
+
+        DB::table('exchanges')->where('title', 'Gift swap')->update(['reveal_style' => null]);
+        $this->get($joinUrl)->assertDontSee('data-reveal-stage', false)->assertSee('data-match-name', false);
+    }
+
     public function test_shared_link_accepts_a_batch_and_reveals_each_guests_saved_assignment(): void
     {
         [$manageUrl, $joinUrl, $creatorCode] = $this->createExchange();
@@ -102,9 +139,9 @@ class ExchangeFlowTest extends TestCase
         DB::table('exchange_participants')->where('name', 'Ben')->update(['recipient_id' => $recipient]);
     }
 
-    private function createExchange(): array
+    private function createExchange(array $attributes = []): array
     {
-        $manageUrl = $this->post(route('exchange.create'), ['title' => 'Gift swap', 'theme' => 'evergreen'])
+        $manageUrl = $this->post(route('exchange.create'), $attributes + ['title' => 'Gift swap', 'theme' => 'evergreen'])
             ->assertRedirect()->headers->get('Location');
 
         return [$manageUrl, str_replace('/manage/', '/join/', $manageUrl), $this->get($manageUrl)->viewData('creatorCode')];

@@ -52,7 +52,7 @@
             </div>
 
             <fieldset class="theme-picker">
-                <legend>Pick a little personality</legend>
+                <legend>Theme</legend>
                 <div class="theme-options">
                     <label class="theme-option theme-choice-evergreen">
                         <input type="radio" name="theme" value="evergreen" @checked(old('theme', 'evergreen') === 'evergreen')>
@@ -68,6 +68,29 @@
                     </label>
                 </div>
                 @error('theme') <p class="field-error">{{ $message }}</p> @enderror
+            </fieldset>
+
+            <fieldset class="theme-picker" data-reveal-preview>
+                <legend>Reveal style</legend>
+                <div class="reveal-style-options">
+                    @foreach (\App\RevealStyle::cases() as $style)
+                        <label class="theme-option reveal-style-option">
+                            <input type="radio" name="reveal_style" value="{{ $style->value }}" @checked(old('reveal_style', 'envelope') === $style->value)>
+                            <span>{{ $style->label() }}@if ($style === \App\RevealStyle::ScratchOff)<small>Swipe to reveal</small>@endif</span>
+                        </label>
+                    @endforeach
+                </div>
+                @error('reveal_style') <p class="field-error" role="alert">{{ $message }}</p> @enderror
+                <div class="preview-actions">
+                    <button class="button button-secondary preview-trigger" type="button" data-preview-trigger aria-controls="reveal-preview" aria-expanded="false" hidden>
+                        <svg class="preview-play-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m7 4 9 6-9 6Z"/></svg>
+                        <svg class="preview-replay-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3.5 9a6.5 6.5 0 1 1 1.6 5.4M3.5 4.5V9H8"/></svg>
+                        <span data-preview-label>Preview reveal</span>
+                    </button>
+                </div>
+                <div id="reveal-preview" class="reveal-preview-panel" data-preview-panel hidden>
+                    @include('giftroll.reveal-stage', ['style' => 'envelope', 'name' => 'Alex Morgan', 'preview' => true])
+                </div>
             </fieldset>
 
             <button class="button button-primary" type="submit">Create my exchange <span aria-hidden="true">↗</span></button>

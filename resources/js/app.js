@@ -1,4 +1,5 @@
 import './bootstrap';
+import './reveal-styles';
 import { downloadMatchImage } from './match-image';
 
 
@@ -59,7 +60,7 @@ if (downloadMatch) {
             downloadMatchImage({
                 title: details.dataset.exchangeTitle,
                 recipient: document.querySelector('[data-match-name]').textContent,
-                wishes: Array.from(details.querySelectorAll('.gift-wishes li'), (wish) => wish.textContent),
+                wishes: Array.from(details.querySelectorAll('.gift-wishes li > span'), (wish) => wish.textContent),
             });
         } catch {
             error.hidden = false;

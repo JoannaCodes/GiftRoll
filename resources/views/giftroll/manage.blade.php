@@ -8,6 +8,7 @@
     <p class="eyebrow">Your exchange · Creator page</p>
     <h1 class="page-title">{{ $exchange->title }}</h1>
     <div class="manager-status"><span class="status-dot status-{{ $exchange->status }}"></span>{{ $exchange->status === 'open' ? 'Taking names' : 'Names have been drawn' }}<span class="status-count">{{ $participants->count() }} joined</span></div>
+    <p class="form-footnote">Reveal style · {{ \App\RevealStyle::tryFrom($exchange->reveal_style ?? '')?->label() ?? 'Classic' }}</p>
 
     <div class="detail-card">
         <h2>Invite and draw link</h2>

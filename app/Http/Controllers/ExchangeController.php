@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\RevealStyle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -26,6 +28,7 @@ class ExchangeController extends Controller
             'event_date' => ['nullable', 'date', 'after_or_equal:today'],
             'budget' => ['nullable', 'string', 'max:40'],
             'theme' => ['required', 'in:evergreen,berry,starlight'],
+            'reveal_style' => ['sometimes', 'required', Rule::enum(RevealStyle::class)],
         ]);
 
         $inviteToken = Str::random(48);
@@ -38,6 +41,7 @@ class ExchangeController extends Controller
             'event_date' => $data['event_date'] ?? null,
             'budget' => $data['budget'] ?? null,
             'theme' => $data['theme'],
+            'reveal_style' => $data['reveal_style'] ?? RevealStyle::Envelope->value,
             'status' => 'open',
             'invite_token_hash' => hash('sha256', $inviteToken),
             'creator_code_hash' => Hash::make($creatorCode),
@@ -102,9 +106,26 @@ class ExchangeController extends Controller
         }
 
         $wishes = json_decode($recipient->wishes ?? '[]', true, flags: JSON_THROW_ON_ERROR);
+        $revealSeen = $participant && $request->session()->get('giftroll_reveal_seen.'.$exchange->id.'.'.$participant->id, false);
 
-        return response()->view('giftroll.reveal', compact('exchange', 'token', 'participant', 'recipient', 'wishes'))
+        return response()->view('giftroll.reveal', compact('exchange', 'token', 'participant', 'recipient', 'wishes', 'revealSeen'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function markRevealSeen(Request $request, string $token): Response
+    {
+        $exchange = $this->findExchange($token);
+        $participantId = $request->session()->get('giftroll_guest_'.$exchange->id);
+        abort_unless(
+            $exchange->status === 'drawn' && $participantId && $request->input('participant') === $participantId
+                && DB::table('exchange_participants')->where('exchange_id', $exchange->id)
+                    ->where('id', $participantId)->whereNotNull('recipient_id')->exists(),
+            404,
+        );
+
+        $request->session()->put('giftroll_reveal_seen.'.$exchange->id.'.'.$participantId, true);
+
+        return response()->noContent()->header('Cache-Control', 'private, no-store');
     }
 
     public function join(Request $request, string $token): RedirectResponse

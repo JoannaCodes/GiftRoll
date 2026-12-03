@@ -16,6 +16,7 @@ Route::post('/join/{token}/draw', [ExchangeController::class, 'redeem'])
     ->middleware('throttle:12,1,giftroll-redeem:')
     ->name('exchange.redeem');
 Route::delete('/join/{token}/draw', [ExchangeController::class, 'forgetGuest'])->name('exchange.forget-guest');
+Route::post('/join/{token}/reveal-seen', [ExchangeController::class, 'markRevealSeen'])->name('exchange.reveal-seen');
 
 Route::get('/manage/{token}', [ExchangeController::class, 'managePage'])->name('exchange.manage');
 Route::post('/manage/{token}', [ExchangeController::class, 'verifyCreator'])
