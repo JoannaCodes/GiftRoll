@@ -42,7 +42,7 @@
     @if ($personalCode && ! $recipient)
         <section class="detail-card guest-access">
             <h2>Save your private access</h2>
-            <p>Use this code or scan the QR to open your draw on another device. Keep both private.</p>
+            <p>Use {{ $drawExchangeCode ? 'these codes' : 'this code' }} or scan the QR to open your draw on another device. Keep them private.</p>
             <div class="guest-access-options">
                 <div class="guest-access-code">
                     <h3>Private guest code</h3>
@@ -51,9 +51,18 @@
                         <button class="button button-secondary" type="button" data-copy-text="{{ $personalCode }}">Copy code</button>
                     </div>
                 </div>
+                @if ($drawExchangeCode)
+                    <div class="guest-access-code">
+                        <h3>Draw exchange code</h3>
+                        <div class="code-row">
+                            <code>{{ $drawExchangeCode }}</code>
+                            <button class="button button-secondary" type="button" data-copy-text="{{ $drawExchangeCode }}">Copy code</button>
+                        </div>
+                    </div>
+                @endif
                 <div class="guest-access-qr" data-qr-panel hidden>
                     <h3>Scan to open</h3>
-                    <canvas data-personal-qr="{{ route('home', ['mode' => 'join']) }}#draw={{ $personalCode }}" role="img" aria-label="Private QR code to open your draw" hidden></canvas>
+                    <canvas data-personal-qr="{{ route('home', ['mode' => 'join']) }}#draw={{ $personalCode }}{{ $drawExchangeCode ? '-'.$drawExchangeCode : '' }}" role="img" aria-label="Private QR code to open your draw" hidden></canvas>
                 </div>
             </div>
         </section>

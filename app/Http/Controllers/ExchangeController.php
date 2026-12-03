@@ -30,6 +30,7 @@ class ExchangeController extends Controller
 
         $inviteToken = Str::random(48);
         $creatorCode = Str::upper(Str::random(10));
+        $drawExchangeCode = Str::upper(Str::random(10));
         $exchangeId = (string) Str::uuid();
 
         DB::table('exchanges')->insert([
@@ -43,6 +44,8 @@ class ExchangeController extends Controller
             'creator_code_hash' => Hash::make($creatorCode),
             'creator_access_code_hash' => hash('sha256', $creatorCode),
             'encrypted_creator_code' => Crypt::encryptString($creatorCode),
+            'draw_exchange_code_hash' => hash('sha256', $drawExchangeCode),
+            'encrypted_draw_exchange_code' => Crypt::encryptString($drawExchangeCode),
             'encrypted_invite_token' => Crypt::encryptString($inviteToken),
             'created_at' => now(),
             'updated_at' => now(),
@@ -129,9 +132,7 @@ class ExchangeController extends Controller
             $data['wishes'] ?? [],
         ), fn ($wish) => $wish !== ''));
         $participantId = (string) Str::uuid();
-        $code = Str::upper(Str::random(16));
-
-        DB::transaction(function () use ($exchange, $participantId, $name, $wishes, $code): void {
+        DB::transaction(function () use ($exchange, $participantId, $name, $wishes): void {
             $lockedExchange = DB::table('exchanges')->where('id', $exchange->id)->lockForUpdate()->firstOrFail();
 
             if ($lockedExchange->status !== 'open') {
@@ -149,12 +150,21 @@ class ExchangeController extends Controller
                 ]);
             }
 
+            $shortCode = $lockedExchange->draw_exchange_code_hash !== null;
+
+            do {
+                $code = Str::upper(Str::random($shortCode ? 6 : 16));
+                $codeHash = $shortCode
+                    ? $this->shortCodeHash($exchange->id, $code)
+                    : hash('sha256', $code);
+            } while (DB::table('exchange_participants')->where('return_code_hash', $codeHash)->exists());
+
             DB::table('exchange_participants')->insert([
                 'id' => $participantId,
                 'exchange_id' => $exchange->id,
                 'name' => $name,
                 'wishes' => json_encode($wishes, JSON_THROW_ON_ERROR),
-                'return_code_hash' => hash('sha256', $code),
+                'return_code_hash' => $codeHash,
                 'encrypted_return_code' => Crypt::encryptString($code),
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -168,15 +178,33 @@ class ExchangeController extends Controller
     public function recover(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'return_code' => ['required', 'string', 'size:16', 'alpha_num:ascii'],
+            'return_code' => ['required', 'string', 'regex:/^(?:[A-Z0-9]{4}|[A-Z0-9]{6}|[A-Z0-9]{16})$/iD'],
+            'draw_exchange_code' => ['nullable', 'string', 'size:10', 'alpha_num:ascii'],
         ]);
 
-        $codeHash = hash('sha256', Str::upper($data['return_code']));
-        $participant = DB::table('exchange_participants')
-            ->where('return_code_hash', $codeHash)
-            ->orWhere('legacy_return_code_hash', $codeHash)
-            ->orWhere('reveal_token_hash', $codeHash)
-            ->first();
+        $code = Str::upper($data['return_code']);
+        $participant = null;
+
+        if (strlen($code) !== 16) {
+            $exchangeCode = Str::upper($data['draw_exchange_code'] ?? '');
+            $exchangeId = DB::table('exchanges')
+                ->where('draw_exchange_code_hash', hash('sha256', $exchangeCode))
+                ->value('id');
+
+            if ($exchangeId) {
+                $participant = DB::table('exchange_participants')
+                    ->where('exchange_id', $exchangeId)
+                    ->where('return_code_hash', $this->shortCodeHash($exchangeId, $code))
+                    ->first();
+            }
+        } else {
+            $codeHash = hash('sha256', $code);
+            $participant = DB::table('exchange_participants')
+                ->where('return_code_hash', $codeHash)
+                ->orWhere('legacy_return_code_hash', $codeHash)
+                ->orWhere('reveal_token_hash', $codeHash)
+                ->first();
+        }
 
         if (! $participant) {
             return back()->withErrors(['return_code' => 'That private code doesn’t match. Check the code you saved when you joined.']);
@@ -203,7 +231,11 @@ class ExchangeController extends Controller
             : null;
         $wishes = json_decode($recipient->wishes ?? '[]', true, flags: JSON_THROW_ON_ERROR);
 
-        return response()->view('giftroll.reveal', compact('exchange', 'participant', 'ready', 'recipient', 'personalCode', 'wishes'))
+        $drawExchangeCode = $personalCode && strlen($personalCode) !== 16
+            ? Crypt::decryptString($exchange->encrypted_draw_exchange_code)
+            : null;
+
+        return response()->view('giftroll.reveal', compact('exchange', 'participant', 'ready', 'recipient', 'personalCode', 'drawExchangeCode', 'wishes'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -318,6 +350,11 @@ class ExchangeController extends Controller
             ->firstOrFail();
     }
 
+    private function shortCodeHash(string $exchangeId, string $code): string
+    {
+        return hash_hmac('sha256', $exchangeId.':'.$code, config('app.key'));
+    }
+
     private function managerView(object $exchange, string $token): Response
     {
         $participants = DB::table('exchange_participants')
@@ -335,7 +372,11 @@ class ExchangeController extends Controller
             ? Crypt::decryptString($exchange->encrypted_creator_code)
             : null;
 
-        return response()->view('giftroll.manage', compact('exchange', 'participants', 'token', 'creatorCode'))
+        $drawExchangeCode = $exchange->encrypted_draw_exchange_code
+            ? Crypt::decryptString($exchange->encrypted_draw_exchange_code)
+            : null;
+
+        return response()->view('giftroll.manage', compact('exchange', 'participants', 'token', 'creatorCode', 'drawExchangeCode'))
             ->header('Cache-Control', 'private, no-store');
     }
 

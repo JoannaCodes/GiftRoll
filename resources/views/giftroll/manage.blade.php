@@ -36,6 +36,10 @@
 
     <div class="detail-card">
         <h2>Guests</h2>
+        @if ($drawExchangeCode)
+            <p>Guests with short personal codes also need this draw exchange code.</p>
+            <div class="code-row"><code>{{ $drawExchangeCode }}</code><button class="button button-secondary" type="button" data-copy-text="{{ $drawExchangeCode }}">Copy draw exchange code</button></div>
+        @endif
         @if ($participants->isNotEmpty())<p>Send each code privately to the guest it belongs to.</p>@endif
         @if ($participants->isEmpty())
             <p>No one has joined yet. Share the invite to get things rolling.</p>
@@ -67,7 +71,12 @@
         @if ($participants->count() < 2)<p class="form-footnote centered">At least two people must join before you can draw.</p>@endif
     @else
         <div id="draw-result" @class(['draw-panel', 'draw-complete', 'draw-celebration' => session('giftroll_draw_completed') === $exchange->id])>
-            <div><h2>The draw is complete</h2><p>Guests can use their private code or QR to reveal their match.</p></div>
+            <div>
+                <h2>The draw is complete</h2>
+                <p>Share the draw link so guests can enter their private code and reveal their match.</p>
+                <button class="button button-primary" type="button"
+                    data-copy-text="{{ route('home', ['mode' => 'join']) }}{{ $drawExchangeCode ? '#exchange='.$drawExchangeCode : '' }}">Copy draw link</button>
+            </div>
             <span class="draw-sparkle" aria-hidden="true">✳</span>
         </div>
     @endif

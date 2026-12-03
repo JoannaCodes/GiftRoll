@@ -2,12 +2,17 @@ import './bootstrap';
 import { downloadMatchImage } from './match-image';
 
 const drawAccess = document.querySelector('[data-draw-access]');
-const qrCode = /^#draw=([A-Z0-9]{16})$/i.exec(window.location.hash);
+const qrCode = /^#draw=([A-Z0-9]{16}|(?:[A-Z0-9]{4}|[A-Z0-9]{6})-[A-Z0-9]{10})$/i.exec(window.location.hash);
+const drawLink = /^#exchange=([A-Z0-9]{10})$/i.exec(window.location.hash);
 
 if (drawAccess && qrCode) {
     history.replaceState(null, '', window.location.pathname + window.location.search);
-    drawAccess.elements.return_code.value = qrCode[1];
+    const [personalCode, exchangeCode = ''] = qrCode[1].split('-');
+    drawAccess.elements.return_code.value = personalCode;
+    drawAccess.elements.draw_exchange_code.value = exchangeCode;
     drawAccess.requestSubmit();
+} else if (drawAccess && drawLink) {
+    drawAccess.elements.draw_exchange_code.value = drawLink[1];
 }
 
 const qrCanvas = document.querySelector('[data-personal-qr]');

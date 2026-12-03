@@ -21,9 +21,10 @@ class ExchangeFlowTest extends TestCase
         ])->assertRedirect();
 
         $managerUrl = $created->headers->get('Location');
-        $manager = $this->get($managerUrl)->assertOk()->assertSee('Sign-up link');
+        $manager = $this->get($managerUrl)->assertOk()->assertSee('Sign-up link')->assertDontSee('Copy draw link');
         $token = $manager->viewData('token');
         $creatorCode = $manager->viewData('creatorCode');
+        $drawExchangeCode = $manager->viewData('drawExchangeCode');
         $joinUrl = route('exchange.join', $token);
         $legacyCode = 'OLDSIGNUP1';
 
@@ -40,11 +41,16 @@ class ExchangeFlowTest extends TestCase
         $this->from($joinUrl)->post($joinUrl, ['name' => 'ari'])->assertSessionHasErrors('name');
         $ari = $this->get($ariUrl)->assertOk()->assertSee('is still wrapped')->assertSee('data-personal-qr', false);
         $ariCode = $ari->viewData('personalCode');
-        $ari->assertSee('#draw='.$ariCode)->assertDontSee('A board game');
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{6}$/', $ariCode);
+        $ari->assertSee('#draw='.$ariCode.'-'.$drawExchangeCode)->assertDontSee('A board game');
 
         $this->flushSession();
         $this->get($ariUrl)->assertNotFound();
-        $this->post(route('exchange.recover'), ['return_code' => strtolower($ariCode)])->assertRedirect($ariUrl);
+        $this->post(route('exchange.recover'), ['return_code' => $ariCode])->assertSessionHasErrors('return_code');
+        $this->post(route('exchange.recover'), ['return_code' => $ariCode, 'draw_exchange_code' => 'WRONGCODE1'])
+            ->assertSessionHasErrors('return_code');
+        $this->post(route('exchange.recover'), ['return_code' => strtolower($ariCode), 'draw_exchange_code' => strtolower($drawExchangeCode)])
+            ->assertRedirect($ariUrl);
         $this->get($ariUrl)->assertSee('is still wrapped');
         $this->flushSession();
 
@@ -60,7 +66,9 @@ class ExchangeFlowTest extends TestCase
         $this->post(route('exchange.draw', $token))->assertRedirect($managerUrl.'#draw-result');
         $this->from($managerUrl)->post(route('exchange.draw', $token))->assertSessionHasErrors('exchange');
         $this->get($managerUrl)->assertSee('The draw is complete')->assertSee($ariCode)
-            ->assertSee($creatorCode)->assertDontSee('Sign-up link');
+            ->assertSee($creatorCode)->assertDontSee('Sign-up link')
+            ->assertSee('Copy draw link')
+            ->assertSee(route('home', ['mode' => 'join']).'#exchange='.$drawExchangeCode);
 
         $this->flushSession();
         $this->post(route('exchange.access'), ['shared_code' => $legacyCode])->assertRedirect($joinUrl);
@@ -70,14 +78,14 @@ class ExchangeFlowTest extends TestCase
         $this->withSession(['giftroll_participant_'.basename($ariUrl) => true])->get($ariUrl.'?reveal=1')->assertNotFound();
         $this->from(route('home', ['mode' => 'join']))->post(route('exchange.recover'), ['return_code' => $creatorCode])
             ->assertSessionHasErrors('return_code');
-        $this->post(route('exchange.recover'), ['return_code' => $ariCode])->assertRedirect($ariUrl);
+        $this->post(route('exchange.recover'), ['return_code' => $ariCode, 'draw_exchange_code' => $drawExchangeCode])->assertRedirect($ariUrl);
         $this->get($ariUrl)->assertSee('Reveal my match')->assertDontSee('A cookbook');
         $this->get($beaUrl.'?reveal=1')->assertNotFound();
         $this->get($ariUrl.'?reveal=1')->assertSee('Bea')->assertSee('A cookbook')->assertDontSee('A board game');
         $this->get($ariUrl.'?reveal=1')->assertSee('A cookbook');
 
         $this->flushSession();
-        $this->post(route('exchange.recover'), ['return_code' => $beaCode])->assertRedirect($beaUrl);
+        $this->post(route('exchange.recover'), ['return_code' => $beaCode, 'draw_exchange_code' => $drawExchangeCode])->assertRedirect($beaUrl);
         $this->get($beaUrl.'?reveal=1')->assertSee('Ari')->assertSee('A board game')->assertSee('<li>0</li>', false);
     }
 
