@@ -11,6 +11,24 @@ class ExchangeFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_slot_machine_shows_guest_names_after_code_verification(): void
+    {
+        [$manageUrl, $joinUrl] = $this->createExchange(['reveal_style' => 'slot-machine']);
+        $this->post($joinUrl, ['guests' => [['name' => 'Ana'], ['name' => 'Ben'], ['name' => 'Casey']]])
+            ->assertRedirect($joinUrl);
+        $codes = array_column($this->get($joinUrl)->viewData('codes'), 'code', 'name');
+        $this->post($manageUrl.'/draw')->assertRedirect();
+        $this->app['session']->flush();
+
+        $this->get($joinUrl)->assertDontSee('data-reveal-stage', false)->assertDontSee('Casey');
+        $this->post($joinUrl.'/draw', ['return_code' => $codes['Ana']])->assertRedirect($joinUrl);
+        $this->get($joinUrl)
+            ->assertSee('data-style="slot-machine"', false)
+            ->assertSee('<span>Ben</span>', false)
+            ->assertSee('<span>Casey</span>', false)
+            ->assertDontSee('<span>Ana</span>', false);
+    }
+
     public function test_reveal_styles_are_saved_and_verified_per_guest_session(): void
     {
         $this->post(route('exchange.create'), ['title' => 'Bad style', 'theme' => 'evergreen', 'reveal_style' => 'unknown'])

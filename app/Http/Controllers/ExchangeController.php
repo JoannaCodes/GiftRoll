@@ -107,8 +107,13 @@ class ExchangeController extends Controller
 
         $wishes = json_decode($recipient->wishes ?? '[]', true, flags: JSON_THROW_ON_ERROR);
         $revealSeen = $participant && $request->session()->get('giftroll_reveal_seen.'.$exchange->id.'.'.$participant->id, false);
+        $reelNames = [];
+        if ($recipient && $exchange->reveal_style === 'slot-machine') {
+            $reelNames = DB::table('exchange_participants')->where('exchange_id', $exchange->id)
+                ->where('id', '!=', $participant->id)->inRandomOrder()->limit(6)->pluck('name');
+        }
 
-        return response()->view('giftroll.reveal', compact('exchange', 'token', 'participant', 'recipient', 'wishes', 'revealSeen'))
+        return response()->view('giftroll.reveal', compact('exchange', 'token', 'participant', 'recipient', 'wishes', 'revealSeen', 'reelNames'))
             ->header('Cache-Control', 'private, no-store');
     }
 
