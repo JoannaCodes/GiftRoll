@@ -54,6 +54,8 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'google_site_verification' => env('GOOGLE_SITE_VERIFICATION'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone
