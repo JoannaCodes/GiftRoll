@@ -48,6 +48,7 @@ class ExchangeFlowTest extends TestCase
         $this->post($manageUrl.'/draw')->assertRedirect();
 
         $guests = DB::table('exchange_participants')->pluck('id', 'name');
+        $this->get($manageUrl)->assertSee('Not yet revealed')->assertDontSee('Match revealed');
         $this->postJson($joinUrl.'/reveal-seen', ['participant' => $guests['Ana']])->assertNotFound();
         $this->post($joinUrl.'/draw', ['return_code' => $codes['Ana']])->assertRedirect($joinUrl);
         $this->get($joinUrl)->assertSee('data-reveal-seen="false"', false)->assertSee('data-style="envelope"', false);
@@ -55,6 +56,9 @@ class ExchangeFlowTest extends TestCase
         $this->postJson($joinUrl.'/reveal-seen', ['participant' => $guests['Ana']])->assertNoContent();
         $this->postJson($joinUrl.'/reveal-seen', ['participant' => $guests['Ana']])->assertNoContent();
         $this->get($joinUrl)->assertSee('data-reveal-seen="true"', false);
+        $this->get($manageUrl)->assertSee('Match revealed')->assertSee('Not yet revealed');
+        $this->assertNotNull(DB::table('exchange_participants')->where('id', $guests['Ana'])->value('match_revealed_at'));
+        $this->assertNull(DB::table('exchange_participants')->where('id', $guests['Ben'])->value('match_revealed_at'));
 
         $this->post($joinUrl.'/draw', ['return_code' => $codes['Ben']])->assertRedirect($joinUrl);
         $this->get($joinUrl)->assertSee('data-reveal-seen="false"', false);
@@ -63,7 +67,9 @@ class ExchangeFlowTest extends TestCase
         $this->get($joinUrl)->assertSee('data-reveal-seen="true"', false);
 
         DB::table('exchanges')->where('title', 'Gift swap')->update(['reveal_style' => null]);
+        $this->post($joinUrl.'/draw', ['return_code' => $codes['Ben']])->assertRedirect($joinUrl);
         $this->get($joinUrl)->assertDontSee('data-reveal-stage', false)->assertSee('data-match-name', false);
+        $this->get($manageUrl)->assertDontSee('Not yet revealed');
     }
 
     public function test_shared_link_accepts_a_batch_and_reveals_each_guests_saved_assignment(): void

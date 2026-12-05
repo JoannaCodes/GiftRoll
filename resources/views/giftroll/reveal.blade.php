@@ -57,8 +57,8 @@
         <div class="form-card">
             <form method="POST" action="{{ route('exchange.redeem', $token) }}" class="stack-form">
                 @csrf
-                <label for="return-code">Personal draw code</label>
-                <input id="return-code" name="return_code" type="text" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-describedby="draw-code-help" required>
+                <label id="return-code-label" for="return-code">Personal draw code</label>
+                @include('giftroll.code-input', ['id' => 'return-code', 'name' => 'return_code', 'type' => 'text', 'length' => 8, 'description' => 'draw-code-help'])
                 @error('return_code') <p class="field-error" role="alert">{{ $message }}</p> @enderror
                 <button class="button button-primary" type="submit">Reveal my recipient</button>
                 <p class="form-footnote" id="draw-code-help">If you lost your code, ask your host to resend it.</p>

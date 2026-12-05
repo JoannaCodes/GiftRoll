@@ -11,8 +11,8 @@
     <div class="form-card">
         <form action="{{ route('exchange.manage.verify', $token) }}" method="POST" class="stack-form">
             @csrf
-            <label for="creator_code">Creator code</label>
-            <input id="creator_code" name="creator_code" type="password" maxlength="40" autocomplete="current-password" required autofocus>
+            <label id="creator_code-label" for="creator_code">Creator code</label>
+            @include('giftroll.code-input', ['id' => 'creator_code', 'name' => 'creator_code', 'type' => 'password', 'length' => 10, 'autofocus' => true])
             @error('creator_code') <p class="field-error">{{ $message }}</p> @enderror
             <button class="button button-primary" type="submit">Open my exchange <span aria-hidden="true">↗</span></button>
         </form>

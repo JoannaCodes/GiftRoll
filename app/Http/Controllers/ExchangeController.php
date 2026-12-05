@@ -107,6 +107,10 @@ class ExchangeController extends Controller
 
         $wishes = json_decode($recipient->wishes ?? '[]', true, flags: JSON_THROW_ON_ERROR);
         $revealSeen = $participant && $request->session()->get('giftroll_reveal_seen.'.$exchange->id.'.'.$participant->id, false);
+        if ($recipient && ! $participant->match_revealed_at && ($revealSeen || ! $exchange->reveal_style)) {
+            $this->recordMatchReveal($exchange->id, $participant->id);
+        }
+
         $reelNames = [];
         if ($recipient && $exchange->reveal_style === 'slot-machine') {
             $reelNames = DB::table('exchange_participants')->where('exchange_id', $exchange->id)
@@ -128,6 +132,7 @@ class ExchangeController extends Controller
             404,
         );
 
+        $this->recordMatchReveal($exchange->id, $participantId);
         $request->session()->put('giftroll_reveal_seen.'.$exchange->id.'.'.$participantId, true);
 
         return response()->noContent()->header('Cache-Control', 'private, no-store');
@@ -328,6 +333,13 @@ class ExchangeController extends Controller
     private function shortCodeHash(string $exchangeId, string $code): string
     {
         return hash_hmac('sha256', $exchangeId.':'.$code, config('app.key'));
+    }
+
+    private function recordMatchReveal(string $exchangeId, string $participantId): void
+    {
+        DB::table('exchange_participants')->where('exchange_id', $exchangeId)
+            ->where('id', $participantId)->whereNull('match_revealed_at')
+            ->update(['match_revealed_at' => now()]);
     }
 
     private function managerView(object $exchange, string $token): Response

@@ -2,6 +2,52 @@ import './bootstrap';
 import './reveal-styles';
 import { downloadMatchImage } from './match-image';
 
+document.querySelectorAll('[data-code-input]').forEach((field) => {
+    const original = field.querySelector('input');
+    const boxes = field.querySelector('template').content.firstElementChild.cloneNode(true);
+    const inputs = Array.from(boxes.querySelectorAll('input'));
+    const hadFocus = document.activeElement === original;
+    const syncCode = () => {
+        original.value = inputs.map((input) => input.value).join('');
+    };
+
+    inputs.forEach((input, index) => {
+        input.value = original.value[index] ?? '';
+        input.addEventListener('focus', () => input.select());
+        input.addEventListener('input', () => {
+            input.value = input.value.replace(/[^a-z0-9]/gi, '').toUpperCase();
+            syncCode();
+            if (input.value) inputs[index + 1]?.focus();
+        });
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Backspace' && !input.value) inputs[index - 1]?.focus();
+            if (event.key === 'ArrowLeft') inputs[index - 1]?.focus();
+            if (event.key === 'ArrowRight') inputs[index + 1]?.focus();
+        });
+        input.addEventListener('paste', (event) => {
+            event.preventDefault();
+            const code = event.clipboardData.getData('text').replace(/[^a-z0-9]/gi, '').toUpperCase();
+            if (!code) return;
+
+            const start = code.length >= inputs.length ? 0 : index;
+            const characters = code.slice(0, inputs.length - start);
+            Array.from(characters).forEach((character, offset) => {
+                inputs[start + offset].value = character;
+            });
+            syncCode();
+            inputs[Math.min(start + characters.length, inputs.length - 1)].focus();
+        });
+    });
+
+    const autofocus = original.autofocus;
+    original.removeAttribute('id');
+    original.removeAttribute('autofocus');
+    original.type = 'hidden';
+    field.append(boxes);
+    original.form.addEventListener('submit', syncCode);
+    if (hadFocus || (autofocus && document.activeElement === document.body)) inputs[0].focus();
+});
+
 
 const joinForm = document.querySelector('[data-join-form]');
 

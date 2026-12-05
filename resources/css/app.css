@@ -63,6 +63,8 @@ h1 em, .page-title em { color: var(--accent); font-weight: 400; }
 .stack-form input:not([type=radio]) { width: 100%; min-height: 46px; border: 1px solid #ddd9d0; border-radius: 10px; padding: 0 13px; background: #fff; color: var(--ink); font-size: 13px; transition: border .15s ease, box-shadow .15s ease; }
 .stack-form input::placeholder, .copy-row input { color: #92998f; }
 .stack-form input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); outline: none; }
+.code-input-boxes { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 4px; max-width: 420px; }
+.stack-form .code-input-boxes input { min-width: 0; padding: 0; text-align: center; border-radius: 6px; font-size: 16px; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; margin-top: 5px; }
 .field-group { display: grid; align-content: start; gap: 8px; }
 .optional { color: #9b9e96; font-size: 10px; font-weight: 400; }
@@ -144,6 +146,7 @@ h1 em, .page-title em { color: var(--accent); font-weight: 400; }
 .participant-avatar { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent-dark); font-family: Georgia, serif; font-size: 13px; }
 .participant-list li { flex-wrap: wrap; overflow-wrap: anywhere; }
 .participant-actions { margin-left: auto; }
+.participant-reveal-status { display: block; margin-top: 2px; color: var(--accent-dark); font-size: 11px; }
 .wish-fields { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 12px 0 0; border: 0; }
 .wish-fields legend { font-weight: 700; }
 .wish-fields legend span { color: var(--muted); font-weight: 400; }

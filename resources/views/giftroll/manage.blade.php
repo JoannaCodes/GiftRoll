@@ -43,7 +43,12 @@
                 @foreach ($participants as $participant)
                     <li id="participant-{{ $participant->id }}">
                         <span class="participant-avatar">{{ mb_strtoupper(mb_substr($participant->name, 0, 1)) }}</span>
-                        <span>{{ $participant->name }}</span>
+                        <div>
+                            <span>{{ $participant->name }}</span>
+                            @if ($exchange->status === 'drawn')
+                                <span class="participant-reveal-status">{{ $participant->match_revealed_at ? 'Match revealed' : 'Not yet revealed' }}</span>
+                            @endif
+                        </div>
                         @if ($participant->personalCode)
                             <button class="button button-secondary participant-actions" type="button"
                                 aria-label="Copy access code for {{ $participant->name }}"
