@@ -6,6 +6,9 @@
     <meta name="referrer" content="no-referrer">
     <title>@yield('title', 'GiftRoll') · GiftRoll</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if (config('app.google_site_verification'))
+        <meta name="google-site-verification" content="{{ config('app.google_site_verification') }}">
+    @endif
 </head>
 <body class="theme-@yield('theme', 'evergreen')">
     <div class="site-shell">
