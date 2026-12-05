@@ -21,8 +21,8 @@
             <div class="card-heading"><h2>Creator access</h2></div>
             <form action="{{ route('exchange.creator-access') }}" method="POST" class="stack-form">
                 @csrf
-                <label id="creator_code-label" for="creator_code">Creator access code</label>
-                @include('giftroll.code-input', ['id' => 'creator_code', 'name' => 'creator_code', 'type' => 'password', 'length' => 10, 'autofocus' => true])
+                <label for="creator_code">Creator access code</label>
+                <input id="creator_code" name="creator_code" type="password" maxlength="10" autocomplete="off" required autofocus>
                 @error('creator_code') <p class="field-error" role="alert">{{ $message }}</p> @enderror
                 <button class="button button-primary" type="submit">Open creator page</button>
                 <p class="form-footnote">Use the private code you saved when you created the exchange.</p>
