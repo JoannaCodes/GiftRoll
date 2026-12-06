@@ -4,7 +4,7 @@
     <input id="guest-{{ $index }}" name="guests[{{ $index }}][name]" type="text" maxlength="60" value="{{ is_string(data_get($guest, 'name')) ? data_get($guest, 'name') : '' }}" required>
     @error('guests.'.$index.'.name') <p class="field-error" role="alert">{{ $message }}</p> @enderror
     <details @if (array_filter((array) data_get($guest, 'wishes', [])) || $errors->has('guests.'.$index.'.wishes*')) open @endif>
-        <summary>Wish list (optional)</summary>
+        <summary>Wish list <span>(optional)</span></summary>
         <div class="stack-form">
             @for ($wish = 0; $wish < 3; $wish++)
                 <label for="wish-{{ $index }}-{{ $wish }}">Wish {{ $wish + 1 }}</label>

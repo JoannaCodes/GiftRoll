@@ -6,8 +6,10 @@
 @section('content')
 <section class="single-column join-column">
     <h1 class="page-title">{{ count($codes) === 1 ? 'You’re in!' : 'Guests added' }}</h1>
-    <p class="page-intro">Save each code and share it privately with the guest it belongs to. Use the invite link again when the draw opens.</p>
-    <div class="detail-card">
+    <div class="detail-card draw-code-card">
+        <h2>Save your {{ count($codes) === 1 ? 'draw code' : 'draw codes' }}</h2>
+        <p>When the draw opens, return to the same invite link and enter your personal draw code to reveal who you’re buying a gift for.</p>
+        <p>If you added anyone else, send each guest their own code privately.</p>
         <ul class="participant-list issued-codes">
             @foreach ($codes as $guest)
                 <li>

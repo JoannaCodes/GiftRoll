@@ -11,7 +11,14 @@
     <p class="form-footnote">Reveal style · {{ \App\RevealStyle::tryFrom($exchange->reveal_style ?? '')?->label() ?? 'Classic' }}</p>
 
     <div class="detail-card">
-        <h2>Invite and draw link</h2>
+        <div class="detail-topline">
+            <span aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 13a4 4 0 0 0 6 .3l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7m2.4 4.7a4 4 0 0 0-6-.3l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7"/>
+                </svg>
+            </span>
+            <h2>Invite and draw link</h2>
+        </div>
         <p>Share the same link for sign-ups and the draw.</p>
         <div class="copy-row">
             <input id="signup-link" aria-label="Invite and draw link" readonly value="{{ route('exchange.join', $token) }}">
@@ -34,7 +41,15 @@
     </div>
 
     <div class="detail-card">
-        <h2>Guests</h2>
+        <div class="detail-topline">
+            <span aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="9" cy="8" r="3"/>
+                    <path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-15a3 3 0 0 1 0 6m5 9v-2a4 4 0 0 0-3-3.9"/>
+                </svg>
+            </span>
+            <h2>Guests</h2>
+        </div>
         @if ($participants->isNotEmpty())<p>Send each code privately to the guest it belongs to.</p>@endif
         @if ($participants->isEmpty())
             <p>No one has joined yet. Share the invite to get things rolling.</p>
